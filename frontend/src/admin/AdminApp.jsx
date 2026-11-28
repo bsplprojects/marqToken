@@ -33,6 +33,7 @@ import WalletsContracts from "./pages/WalletsContracts";
 import GmTree from "./pages/GmTree";
 import IncomeReports from "./pages/IncomeReports";
 import ImportantLinks from "./pages/ImportantLinks";
+import PrincipalWithdrawals from "./pages/PrincipalWithdrawals";
 
 function Shell() {
   const { admin, loading } = useAdminAuth();
@@ -73,6 +74,7 @@ function Shell() {
         <Route path="wallets" element={<WalletsContracts />} />
         <Route path="gm-tree" element={<GmTree />} />
         <Route path="income-reports" element={<IncomeReports />} />
+        <Route path="principal-withdrawals" element={<PrincipalWithdrawals />} />
         <Route path="important-links" element={<ImportantLinks />} />
         <Route path="*" element={<Navigate to="dashboard" replace />} />
       </Routes>

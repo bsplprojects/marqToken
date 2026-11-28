@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Users, Network, Trophy,
   ArrowUpFromLine, Boxes,
   FileBarChart, Bell, Headphones, UserCog,
-  ScrollText, Activity, AlertTriangle, Settings as Cog, LogOut, Hexagon, ShieldCheck, Menu, X, Ticket, DoorOpen, Percent, BarChart3, Wallet, Globe2, Link2,
+  ScrollText, Activity, AlertTriangle, Settings as Cog, LogOut, Hexagon, ShieldCheck, Menu, X, Ticket, DoorOpen, Percent, BarChart3, Wallet, Globe2, Link2, ArrowDownToLine,
 } from "lucide-react";
 
 const NAV = [
@@ -28,6 +28,7 @@ const NAV = [
     { to: "income-rules", label: "TechPass Income Rules", icon: Ticket, mod: "settings" },
     { to: "income-reports", label: "Income Reports", icon: BarChart3, mod: "reports" },
     { to: "withdrawals", label: "Withdrawals", icon: ArrowUpFromLine, mod: "withdrawals" },
+    { to: "principal-withdrawals", label: "Principal Withdrawals", icon: ArrowDownToLine, mod: "withdrawals" },
   ]},
   { group: "Control", items: [
     { to: "important-links", label: "Important Links", icon: Link2, mod: "settings" },

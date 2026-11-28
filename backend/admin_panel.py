@@ -886,6 +886,29 @@ def build_admin_router(d):
         await audit(au, "run_port_accrual", "settings", None, {"credited": n}, request)
         return {"ok": True, "credited": n}
 
+    @r.get("/principal-withdrawals")
+    async def principal_withdrawals_report(q: Optional[str] = None, au: dict = Depends(require("members"))):
+        flt = {}
+        if q:
+            flt["address"] = {"$regex": re.escape(q.lower())}
+        docs = await db.principal_withdrawals.find(flt).sort("created_at", -1).to_list(500)
+        total_principal = sum(d.get("principal_usd", 0) for d in docs)
+        total_earned = sum(d.get("earned_usd", 0) for d in docs)
+        total_returned = sum(d.get("return_usd", 0) for d in docs)
+        return {
+            "summary": {
+                "count": len(docs),
+                "total_principal": round(total_principal, 2),
+                "total_earned_deducted": round(total_earned, 2),
+                "total_returned": round(total_returned, 2),
+            },
+            "rows": [{"id": pw["_id"], "address": pw["address"], "purchase_id": pw["purchase_id"],
+                       "port": pw.get("port"), "principal_usd": pw["principal_usd"],
+                       "earned_usd": pw["earned_usd"], "return_usd": pw["return_usd"],
+                       "deducted_usd": pw.get("deducted_usd", 0), "created_at": pw["created_at"]}
+                      for pw in docs],
+        }
+
     # ------------------------- all income reports -------------------------
     ALL_STREAMS = ["tp_partner_onboarding", "tp_momentum_booster", "tp_global_momentum"] + d.PORT_STREAMS
 

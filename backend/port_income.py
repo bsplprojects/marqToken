@@ -155,6 +155,9 @@ def build_port_income(d):
             {"$set": {"income_processed": True, "principal_status": "active", "accrued_days": 0, "earned_usd": 0.0}})
         if not claimed:
             return
+        # Activate member on port purchase (same as TechPass)
+        await db.members.update_one({"_id": claimed["address"], "status": {"$ne": "active"}},
+                                    {"$set": {"status": "active", "activated_at": d.iso(d.now_utc())}})
         r, px = await rules(), await price()
         start = d.parse_iso(claimed.get("verified_at") or claimed["created_at"])
         upd = {"daily_pct": daily_pct(r, claimed["port"], claimed["amount_usd"]), "accrual_start": d.iso(start)}
@@ -208,16 +211,36 @@ def build_port_income(d):
         if p.get("lock_until") and d.parse_iso(p["lock_until"]) > d.now_utc():
             raise HTTPException(400, f"Unity Port principal is locked until {p['lock_until'][:10]}")
         await accrue()
+        # Re-read after accrual to get latest earned_usd
+        p = await db.port_purchases.find_one({"_id": pid})
         res = await db.port_purchases.update_one({"_id": pid, "principal_status": "active"},
                                                  {"$set": {"principal_status": "withdrawn", "principal_withdrawn_at": d.iso(d.now_utc())}})
         if not res.modified_count:
             raise HTTPException(409, "Principal already withdrawn")
-        usd = p["amount_usd"]
-        await db.members.update_one({"_id": addr}, {"$inc": {"available": usd}})
-        await db.transactions.insert_one({"_id": secrets.token_hex(12), "address": addr, "type": "port_principal_return", "amount": usd,
+        principal_usd = p["amount_usd"]
+        earned_usd = round(p.get("earned_usd", 0.0), 4)
+        return_usd = round(max(principal_usd - earned_usd, 0), 4)
+        # Credit remaining amount to member's available balance
+        if return_usd > 0:
+            await db.members.update_one({"_id": addr}, {"$inc": {"available": return_usd}})
+        # Record transaction
+        await db.transactions.insert_one({"_id": secrets.token_hex(12), "address": addr, "type": "port_principal_return", "amount": return_usd,
                                           "status": "confirmed", "tx_hash": None, "created_at": d.iso(d.now_utc()),
-                                          "meta": {"purchase": pid, "usd": usd, "currency": "USDT"}})
-        return {"ok": True, "usd": usd}
+                                          "meta": {"purchase": pid, "port": p.get("port"), "principal_usd": principal_usd,
+                                                   "earned_usd": earned_usd, "return_usd": return_usd, "currency": "USDT"}})
+        # Record in principal_withdrawals collection for admin report
+        await db.principal_withdrawals.insert_one({
+            "_id": "PW-" + secrets.token_hex(4).upper(),
+            "address": addr,
+            "purchase_id": pid,
+            "port": p.get("port"),
+            "principal_usd": principal_usd,
+            "earned_usd": earned_usd,
+            "return_usd": return_usd,
+            "deducted_usd": earned_usd,
+            "created_at": d.iso(d.now_utc()),
+        })
+        return {"ok": True, "principal_usd": principal_usd, "earned_usd": earned_usd, "return_usd": return_usd}
 
     async def member_info(addr):
         r = await rules()
