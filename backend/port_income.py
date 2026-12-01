@@ -16,6 +16,15 @@ PORT_INCOME_DEFAULTS = {
     "sponsor_pct": 5.0,
     "level_pcts": [25, 15, 10, 5, 4, 3, 2, 1, 1, 1],
     "level_min_self_usd": 100.0,
+    "level_self_tiers": [
+        {"min_usd": 100, "max_level": 1},
+        {"min_usd": 200, "max_level": 2},
+        {"min_usd": 300, "max_level": 3},
+        {"min_usd": 500, "max_level": 5},
+        {"min_usd": 700, "max_level": 7},
+        {"min_usd": 900, "max_level": 9},
+        {"min_usd": 1000, "max_level": 10},
+    ],
     "ranks": [
         {"name": "M1", "leg_usd": 10000, "need_rank": 0, "need_count": 0, "pct": 1.5},
         {"name": "M2", "leg_usd": 50000, "need_rank": 1, "need_count": 1, "pct": 2},
@@ -92,6 +101,15 @@ def build_port_income(d):
         agg = await db.port_purchases.aggregate([{"$match": {"address": addr, "status": "confirmed", "principal_status": {"$ne": "withdrawn"}}},
                                                  {"$group": {"_id": None, "usd": {"$sum": "$amount_usd"}}}]).to_list(1)
         return agg[0]["usd"] if agg else 0.0
+
+    def max_eligible_level(r, invest_usd):
+        """Return the highest level (1-10) eligible for given self-investment, or 0 if none."""
+        tiers = r.get("level_self_tiers", [])
+        best = 0
+        for t in sorted(tiers, key=lambda x: x["min_usd"]):
+            if invest_usd >= t["min_usd"]:
+                best = t["max_level"]
+        return best
 
     async def uplines(addr, n):
         out, cur, seen = [], addr, {addr}
@@ -195,7 +213,9 @@ def build_port_income(d):
             credited += 1
             await credit(p["address"], "port_daily_earnings", roi, {"purchase": p["_id"], "port": p["port"], "days": new}, px)
             for lvl, up in enumerate(await uplines(p["address"], len(r["level_pcts"])), start=1):
-                if await self_invest(up) >= r["level_min_self_usd"]:
+                up_invest = await self_invest(up)
+                eligible = max_eligible_level(r, up_invest)
+                if lvl <= eligible:
                     await credit(up, "port_level_income", round(roi * r["level_pcts"][lvl - 1] / 100, 6),
                                  {"from": p["address"], "level": lvl, "purchase": p["_id"]}, px)
                 else:
@@ -249,10 +269,13 @@ def build_port_income(d):
         legs, ranks = await team(addr)
         nxt = r["ranks"][rank] if rank < len(r["ranks"]) else None
         mine = await self_invest(addr)
+        eligible = max_eligible_level(r, mine)
         return {"rank": r["ranks"][rank - 1]["name"] if rank else None, "rank_index": rank, "legs": legs[:2],
                 "next_rank": nxt and {**nxt, "need_rank_name": r["ranks"][nxt["need_rank"] - 1]["name"] if nxt["need_rank"] else None,
                                       "have_count": sum(1 for x in ranks if x >= nxt["need_rank"]) if nxt["need_rank"] else 0},
-                "self_invest_usd": round(mine, 2), "levels_unlocked": mine >= r["level_min_self_usd"],
+                "self_invest_usd": round(mine, 2), "levels_unlocked": eligible >= 10,
+                "max_eligible_level": eligible,
+                "level_self_tiers": r.get("level_self_tiers", []),
                 "level_min_self_usd": r["level_min_self_usd"], "level_pcts": r["level_pcts"], "ranks": r["ranks"],
                 "entry_daily_pct": r["entry_daily_pct"], "unity_tiers": r["unity_tiers"], "unity_lock_days": r["unity_lock_days"],
                 "sponsor_pct": r["sponsor_pct"]}

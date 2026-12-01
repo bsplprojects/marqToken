@@ -8,23 +8,62 @@ const Box = ({ title, children, testid }) => (
   </div>
 );
 
-const Levels = ({ info }) => (
-  <Box title="Level Income Plan" testid="port-levels">
-    <div className={`flex items-center gap-2 text-sm mb-4 ${info.levels_unlocked ? "text-emerald-300" : "text-amber-200"}`}>
-      {info.levels_unlocked ? <CheckCircle2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-      {info.levels_unlocked ? `All 10 levels unlocked — your port investment is $${fmt(info.self_invest_usd)}` :
-        `Buy at least $${fmt(info.level_min_self_usd, 0)} in Entry or Unity Port to unlock all 10 levels (you have $${fmt(info.self_invest_usd)})`}
-    </div>
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      {info.level_pcts.map((p, i) => (
-        <div key={i} className="rounded-xl border border-white/8 bg-white/5 px-4 py-3 flex justify-between font-mono-merq text-sm">
-          <span className="text-slate-400">Level {i + 1}</span><span className="text-amber-300 font-bold">{fmt(p, 0)}%</span>
+const Levels = ({ info }) => {
+  const eligible = info.max_eligible_level || 0;
+  const tiers = info.level_self_tiers || [];
+  const nextTier = tiers.find((t) => t.max_level > eligible);
+
+  return (
+    <Box title="Level Income Plan" testid="port-levels">
+      <div className={`flex items-center gap-2 text-sm mb-4 ${eligible >= 10 ? "text-emerald-300" : "text-amber-200"}`}>
+        {eligible >= 10 ? <CheckCircle2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+        {eligible >= 10
+          ? `All 10 levels unlocked — your port investment is $${fmt(info.self_invest_usd)}`
+          : eligible > 0
+            ? `Levels 1–${eligible} unlocked (investment: $${fmt(info.self_invest_usd)})${nextTier ? ` — invest $${fmt(nextTier.min_usd, 0)} to unlock up to Level ${nextTier.max_level}` : ""}`
+            : `Invest at least $100 in Entry or Unity Port to unlock Level 1 (you have $${fmt(info.self_invest_usd)})`}
+      </div>
+
+      {/* Tier requirements table */}
+      {tiers.length > 0 && (
+        <div className="overflow-x-auto mb-4">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left font-mono-merq text-[10px] uppercase tracking-widest text-slate-500">
+                <th className="py-1.5">Investment</th><th>Levels Eligible</th><th className="text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tiers.map((t) => {
+                const met = info.self_invest_usd >= t.min_usd;
+                return (
+                  <tr key={t.min_usd} className={`border-t border-white/5 ${met ? "text-emerald-300" : "text-slate-400"}`}>
+                    <td className="py-1.5 font-mono-merq">${fmt(t.min_usd, 0)}</td>
+                    <td className="font-mono-merq">{t.max_level === 1 ? "Level 1" : `Levels 1–${t.max_level}`}</td>
+                    <td className="text-right">{met ? <CheckCircle2 className="h-3.5 w-3.5 inline" /> : <Lock className="h-3.5 w-3.5 inline" />}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      ))}
-    </div>
-    <p className="text-xs text-slate-500 mt-3">Paid every day from your team's daily port earnings.</p>
-  </Box>
-);
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {info.level_pcts.map((p, i) => {
+          const unlocked = i + 1 <= eligible;
+          return (
+            <div key={i} className={`rounded-xl border px-4 py-3 flex justify-between font-mono-merq text-sm ${unlocked ? "border-emerald-400/20 bg-emerald-400/5" : "border-white/8 bg-white/5"}`}>
+              <span className={unlocked ? "text-emerald-300" : "text-slate-500"}>Level {i + 1}</span>
+              <span className={unlocked ? "text-amber-300 font-bold" : "text-slate-600 font-bold"}>{fmt(p, 0)}%</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-slate-500 mt-3">Paid every day from your team's daily port earnings.</p>
+    </Box>
+  );
+};
 
 const Ranks = ({ info }) => {
   const n = info.next_rank;

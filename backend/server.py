@@ -894,16 +894,18 @@ async def withdraw_request(req: WithdrawReq, m: dict = Depends(current_member)):
     if settings.get("paused") or emg.get("pause_withdrawals"):
         raise HTTPException(400, "Withdrawals are currently paused")
     amt = float(req.amount)
-    if m["status"] != "active" and not await db.techpass.find_one({"address": m["_id"], "status": "confirmed"}):
-        raise HTTPException(400, "An active Merq TechPass is required to withdraw")
+    if m["status"] != "active":
+        raise HTTPException(400, "You must have an active purchase (TechPass, Entry Port, or Unity Port) to withdraw")
     if not (await get_swap_config()).get("merq_token_address"):
         raise HTTPException(400, "MERQ token is not live yet")
     if amt < settings["min_withdraw"]:
         raise HTTPException(400, f"Minimum withdrawal is {settings['min_withdraw']} USDT")
-    # Check 2 active direct sponsors
-    direct_active = await db.members.count_documents({"sponsor": m["_id"], "status": "active"})
-    if direct_active < 2:
-        raise HTTPException(400, "You need at least 2 Active Direct Sponsors to withdraw. Please complete your 2 Direct Referrals first.")
+    # 2-sponsor check: only required if TechPass is activated
+    has_techpass = bool(await db.techpass.find_one({"address": m["_id"], "status": "confirmed"}))
+    if has_techpass:
+        direct_active = await db.members.count_documents({"sponsor": m["_id"], "status": "active"})
+        if direct_active < 2:
+            raise HTTPException(400, "You need at least 2 Active Direct Sponsors to withdraw. Please complete your 2 Direct Referrals first.")
     if amt > m["available"]:
         raise HTTPException(400, "Insufficient available balance")
     today = now_utc().date().isoformat()
