@@ -181,7 +181,7 @@ def build_admin_router(d):
                     t += selfb.get(c, 0.0) + team_biz(c, seen + (a,))
             memo[a] = t
             return t
-        return [{"self_business": round(selfb.get(x["address"], 0.0), 2), "team_business": round(team_biz(x["address"]), 2),
+        return [{"self_business": round(selfb.get(x["_id"], 0.0), 2), "team_business": round(team_biz(x["_id"]), 2),
                  "address": x["address"], "member_id": x["address"][-8:], "short": d.short(x["address"]),
                  "status": x["status"], "rank": x["rank"],
                  "sponsor": d.short(x["sponsor"]) if x.get("sponsor") else None,
@@ -897,6 +897,7 @@ def build_admin_router(d):
         if len(new["level_pcts"]) != 10 or len(new["ranks"]) != 7 or any(
                 not 0 <= x["need_rank"] <= i or x["need_count"] < 0 or x["leg_usd"] < 0 for i, x in enumerate(new["ranks"])):
             raise HTTPException(400, "10 levels and 7 ranks required; a rank can only require a lower rank")
+        new = {**cur, **new}
         await db.settings.update_one({"_id": "global"}, {"$set": {"port_income_rules": new}})
         for p in await db.port_purchases.find({"status": "confirmed", "principal_status": "active"}).to_list(100000):
             pct = d.daily_pct(new, p["port"], p["amount_usd"])

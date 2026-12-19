@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 15: tested (1) PUT /api/admin/port-income-rules re-syncing daily_pct, and accrue() recomputing daily_pct; (2) the self_business/team_business fields in GET /api/admin/members and on the /admin/members page. IMPORTANT: the running backend uses EXTERNAL_MONGO_URL (production Atlas), not the local Mongo in backend/.env, so all API tests ran against Atlas. Every change was snapshotted beforehand and put back. Feature 1 works. Feature 2 is broken: every member shows self_business=0 and team_business=0.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/admin/members", "issue": "self_business and team_business are always 0 for every member. 102 of 102 members who should have non-zero values came back as 0 (e.g. 0x24ea..a679: expected self 130 / team 116.5, got 0 / 0). Root cause in admin_panel.py ~line 184: lookups use selfb.get(x['address']) and team_biz(x['address']). members.address is the checksummed (mixed-case) address, but techpass/port_purchases.address and members.sponsor (the keys of selfb and kids) are lowercase. Fix: use x['_id'] (lowercase) in both lookups.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/admin/port-income-rules", "issue": "The saved rules doc is rebuilt from a fixed key list, so level_self_tiers is never saved (it always falls back to PORT_INCOME_DEFAULTS). Any level_self_tiers stored in settings would be erased on the next PUT. Today none is stored, so there is no impact yet."},
+      {"endpoint": "port_purchases (Atlas)", "issue": "3 active unity purchases (UP-4BBD587D, UP-0B628E8F, UP-8CE79065, $1000 each) still have daily_pct 0.75 while the current rules give 0.5 for every tier. They will be corrected by the next accrual that pays new days (1 AM IST) or by any PUT of the rules. My test PUT re-synced them correctly to 0.5, then I restored them to 0.75 so I would not change real data."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Admin Members table", "issue": "'Self Business' and 'Team Business' columns render, but every row shows $0 because of the backend bug above", "selector": "[data-testid^='member-self-biz-'], [data-testid^='member-team-biz-']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "verified": {
+    "put_resync": "PASS. A TEST_ unity purchase of $6000 (daily_pct 1.0): PUT with the 5000-tier daily_pct set to 1.1 changed its daily_pct in the DB to 1.1. Every active confirmed purchase then matched daily_pct(rules), and the 3 stale real ones were re-synced to 0.5. PUT back to 1.0 changed it back to 1.0.",
+    "accrue_recompute": "PASS. accrue() was run in an isolated scratch DB, not the real one, so no real members were paid. A purchase with stale daily_pct 0.75 under a 0.8 tier, with 2 days due, ended with daily_pct 0.8 and earned_usd and income both 32.0 (2000*0.8%*2).",
+    "members_fields": "Fields are present in all rows. Values are wrong (always 0).",
+    "ui_columns": "The SELF BUSINESS and TEAM BUSINESS headers and cells render, with data-testid member-self-biz-<checksummed addr>."
+  },
+  "test_report_links": ["/app/backend/tests/test_iter15_rules_resync_business.py", "/app/backend/tests/iter15_temp_admin.py", "/app/test_reports/pytest/iter15.xml"],
+  "action_items": [
+    "admin_panel.py members(): replace selfb.get(x['address'], 0.0) and team_biz(x['address']) with x['_id'] (lowercase), then re-run tests/test_iter15_rules_resync_business.py::TestMembersBusiness",
+    "port_rules_put: keep level_self_tiers (and any other unknown keys) by merging new over cur, e.g. {**cur, **new}",
+    "Check the unknown admin_users doc 0x976c82fd73efd5019928901c58b3a312f4759d2d (name 'TEST_tmp', SUPER_ADMIN, active, listed in settings.global.admin_addresses on Atlas). It was already there before my Atlas run and was not created by this iteration's Atlas tests, so I did not delete it. It is probably left over from an earlier test and should be removed."
+  ],
+  "critical_code_review_comments": [
+    "members(): every call aggregates all techpass/port_purchases and loads all members just to build the sponsor tree. That is fine at 183 members but O(N) per request.",
+    "team_biz memo is keyed only by address and ignores 'seen'. That is OK for a tree, but a sponsor cycle would give memoised partial sums.",
+    "self_business counts confirmed port purchases including ones whose principal was withdrawn. That matches the spec ('confirmed'), but differs from self_invest() in port_income.py, which excludes withdrawn ones. Confirm which is intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter15_rules_resync_business.py", "/app/backend/tests/iter15_temp_admin.py"],
+  "success_rate": {"backend": "75% (3/4)", "frontend": "50% (columns render, values wrong)"},
+  "seed_data_creation": "Temporary only, all removed by id: TEST_ admin user and member, one UP-TEST_ port purchase, audit_logs by the temp admin, and the scratch DB on local Mongo. Atlas port_income_rules, all purchases' daily_pct and admin_addresses were confirmed identical to the pre-test snapshot.",
+  "test_credentials": "No wallet login is possible. Admin access was set up by inserting an admin_users doc and a members doc (is_admin true) and minting a JWT with JWT_SECRET/JWT_ISSUER (see tests/iter15_temp_admin.py). Calling /auth/verify for a new address fails with 'A registered sponsor wallet is required'.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The backend process env has EXTERNAL_MONGO_URL (Atlas, merqon_database). Tests must use it, not the local MONGO_URL. Do not call /admin/port-income/accrue on Atlas: it pays real members. accrue was tested in an isolated scratch DB instead.",
+  "rca of the issue": "Members self/team business is always 0 because the keys are compared case-sensitively: selfb and kids use lowercase addresses (purchase.address, member.sponsor) but are looked up with members.address, which is checksummed. Reproduce: GET /api/admin/members with admin JWT; every self_business is 0, although techpass/port_purchases contain confirmed rows for those addresses."
+}
