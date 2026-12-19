@@ -205,6 +205,10 @@ def build_port_income(d):
             new = days - p.get("accrued_days", 0)
             if new <= 0:
                 continue
+            cur_pct = daily_pct(r, p["port"], p["amount_usd"])
+            if cur_pct != p.get("daily_pct"):
+                await db.port_purchases.update_one({"_id": p["_id"]}, {"$set": {"daily_pct": cur_pct}})
+                p["daily_pct"] = cur_pct
             roi = round(p["amount_usd"] * p["daily_pct"] / 100 * new, 6)
             res = await db.port_purchases.update_one({"_id": p["_id"], "accrued_days": p.get("accrued_days", 0), "principal_status": "active"},
                                                      {"$set": {"accrued_days": days}, "$inc": {"earned_usd": roi}})
@@ -323,6 +327,7 @@ def build_port_income(d):
         return {"ok": True}
 
     d.port_income_rules = rules
+    d.daily_pct = daily_pct
     d.process_port_income = process_purchase
     d.port_accrue = accrue
     d.port_next_payout = next_payout

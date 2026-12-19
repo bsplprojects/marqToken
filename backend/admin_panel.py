@@ -161,7 +161,28 @@ def build_admin_router(d):
         sort_field = {"volume": "team_volume", "team": "team_count", "balance": "available",
                       "joined_at": "joined_at"}.get(sort, "joined_at")
         docs = await db.members.find(q).sort(sort_field, -1).to_list(2000)
-        return [{"address": x["address"], "member_id": x["address"][-8:], "short": d.short(x["address"]),
+        selfb = {}
+        for coll, fld in ((db.techpass, "$price_usd"), (db.port_purchases, "$amount_usd")):
+            for a in await coll.aggregate([{"$match": {"status": "confirmed"}},
+                                           {"$group": {"_id": "$address", "usd": {"$sum": fld}}}]).to_list(100000):
+                selfb[a["_id"]] = selfb.get(a["_id"], 0.0) + (a["usd"] or 0.0)
+        kids = {}
+        for x in await db.members.find({}, {"sponsor": 1}).to_list(100000):
+            if x.get("sponsor"):
+                kids.setdefault(x["sponsor"], []).append(x["_id"])
+        memo = {}
+
+        def team_biz(a, seen=()):
+            if a in memo:
+                return memo[a]
+            t = 0.0
+            for c in kids.get(a, []):
+                if c not in seen and c != a:
+                    t += selfb.get(c, 0.0) + team_biz(c, seen + (a,))
+            memo[a] = t
+            return t
+        return [{"self_business": round(selfb.get(x["address"], 0.0), 2), "team_business": round(team_biz(x["address"]), 2),
+                 "address": x["address"], "member_id": x["address"][-8:], "short": d.short(x["address"]),
                  "status": x["status"], "rank": x["rank"],
                  "sponsor": d.short(x["sponsor"]) if x.get("sponsor") else None,
                  "joined_at": x["joined_at"], "team_size": x["team_count"],
@@ -877,6 +898,10 @@ def build_admin_router(d):
                 not 0 <= x["need_rank"] <= i or x["need_count"] < 0 or x["leg_usd"] < 0 for i, x in enumerate(new["ranks"])):
             raise HTTPException(400, "10 levels and 7 ranks required; a rank can only require a lower rank")
         await db.settings.update_one({"_id": "global"}, {"$set": {"port_income_rules": new}})
+        for p in await db.port_purchases.find({"status": "confirmed", "principal_status": "active"}).to_list(100000):
+            pct = d.daily_pct(new, p["port"], p["amount_usd"])
+            if pct != p.get("daily_pct"):
+                await db.port_purchases.update_one({"_id": p["_id"]}, {"$set": {"daily_pct": pct}})
         await audit(au, "update_port_income_rules", "settings", None, {"entry_daily_pct": new["entry_daily_pct"]}, request)
         return {"ok": True, "rules": new}
 

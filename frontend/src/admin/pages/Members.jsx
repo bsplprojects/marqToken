@@ -32,7 +32,7 @@ export default function Members() {
         {data && data.length ? (
           <Table testid="members-table" columns={[
             { label: "Member" }, { label: "Sponsor" }, { label: "Rank" }, { label: "Status" },
-            { label: "Team", right: true }, { label: "Volume", right: true }, { label: "Balance", right: true },
+            { label: "Team", right: true }, { label: "Self Business", right: true }, { label: "Team Business", right: true }, { label: "Volume", right: true }, { label: "Balance", right: true },
             { label: "Joined" }, { label: "" },
           ]}>
             {data.map((m) => (
@@ -42,6 +42,8 @@ export default function Members() {
                 <td className="px-5 py-3 text-slate-300">{m.rank}</td>
                 <td className="px-5 py-3"><Pill status={m.status} /></td>
                 <td className="px-5 py-3 text-right font-mono-merq text-slate-300">{m.team_size}</td>
+                <td data-testid={`member-self-biz-${m.address}`} className="px-5 py-3 text-right font-mono-merq text-emerald-300">${fmt(m.self_business, 0)}</td>
+                <td data-testid={`member-team-biz-${m.address}`} className="px-5 py-3 text-right font-mono-merq text-sky-300">${fmt(m.team_business, 0)}</td>
                 <td className="px-5 py-3 text-right font-mono-merq text-amber-300">{fmt(m.business_volume, 0)}</td>
                 <td className="px-5 py-3 text-right font-mono-merq text-slate-300">{fmt(m.balance, 0)}</td>
                 <td className="px-5 py-3 text-slate-500 text-xs">{dt(m.joined_at)}</td>
