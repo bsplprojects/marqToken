@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 16: retested both iteration 15 fixes against the backend's DB (Atlas, via EXTERNAL_MONGO_URL). Both are fixed. GET /api/admin/members self_business/team_business are non-zero and match the DB for all rows: 102 members with non-zero expected self business, 0 mismatches. Self business = confirmed techpass price_usd + port_purchases amount_usd. Team business = sum over the sponsor downline. The /admin/members UI shows the values. PUT port-income-rules keeps level_self_tiers. The PUT re-sync and the accrue recompute (scratch DB) still pass. All data was restored.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "port_purchases (Atlas)", "issue": "Still 3 stale unity purchases (UP-4BBD587D, UP-0B628E8F, UP-8CE79065) with daily_pct 0.75 while the rules give 0.5. My test PUT re-synced them, then I restored them to 0.75 on purpose so I would not change real data. The next accrual or an admin rules save will correct them."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin Members", "issues": ["Business values are rounded to whole dollars in the table (API 116.5 shows as $117). This is acceptable but differs from the API's 2-decimal values."]}
+    ]
+  },
+  "verified": {
+    "members_values": "PASS. 5/5 pytest passed. 0 mismatches against the DB calculation over all rows.",
+    "ui_columns": "PASS. 181 rows. 101 show a non-zero Self Business and 49 a non-zero Team Business. Example 0x24EA..a679: $130 / $117, and 0x8061..7acA: $120 / $1,310.",
+    "level_self_tiers_preserved": "PASS. Seeded a custom level_self_tiers into settings, then PUT {sponsor_pct}. The response, the stored DB doc and GET all keep the custom tiers. Restored the original rules doc afterwards (it has no level_self_tiers key).",
+    "put_resync": "PASS",
+    "accrue_recompute": "PASS (isolated scratch DB)"
+  },
+  "test_report_links": ["/app/backend/tests/test_iter15_rules_resync_business.py", "/app/test_reports/pytest/iter16.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "members() still aggregates all techpass/port_purchases and loads every member on each request, so each call is O(N). This is fine at the current scale.",
+    "The team_biz memo ignores 'seen'. This is harmless for a tree."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter15_rules_resync_business.py (added TestRulesKeepSelfTiers)"],
+  "success_rate": {"backend": "100% (5/5)", "frontend": "100%"},
+  "seed_data_creation": "Temporary only: a pytest temp admin plus an iter15_temp_admin UI admin (each an admin_users doc, a members doc and an admin_addresses entry), and one UP-TEST_ purchase. All were removed by id. admin_users is back to the original 4 and admin_addresses to the original 2. There are 0 TEST_ members, and the rules and real purchases' daily_pct were restored.",
+  "test_credentials": "Admin access is set up with a temp admin_users/members doc plus a JWT minted with JWT_SECRET (tests/iter15_temp_admin.py setup/cleanup). Put localStorage merqon_admin_jwt and merqon_admin_wallet {mode:'metamask'} in the browser for the UI.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The backend uses Atlas (EXTERNAL_MONGO_URL/EXTERNAL_DB_NAME). Never call /admin/port-income/accrue on Atlas. The leftover TEST_tmp admin from iteration 15 is no longer present."
+}

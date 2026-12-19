@@ -159,3 +159,33 @@ class TestMembersBusiness:
         nonzero = sum(1 for a in selfb if selfb[a] > 0)
         print("members with expected nonzero self biz:", nonzero, "mismatches:", len(mism), mism[:5])
         assert not mism, f"{len(mism)} mismatches e.g. {mism[:3]}"
+
+
+# Iter16: PUT port-income-rules must preserve level_self_tiers (merge {**cur, **new})
+class TestRulesKeepSelfTiers:
+    def test_put_preserves_level_self_tiers(self, admin):
+        s, _ = admin
+        g = db.settings.find_one({"_id": "global"})
+        had = "port_income_rules" in g
+        raw_rules = copy.deepcopy(g.get("port_income_rules"))
+        before = {p["_id"]: p.get("daily_pct") for p in db.port_purchases.find({"status": "confirmed", "principal_status": "active"})}
+        custom = [{"min_usd": 111, "max_level": 1}, {"min_usd": 999, "max_level": 10}]
+        try:
+            base = copy.deepcopy(raw_rules) if raw_rules else copy.deepcopy(PORT_INCOME_DEFAULTS)
+            base["level_self_tiers"] = custom
+            db.settings.update_one({"_id": "global"}, {"$set": {"port_income_rules": base}})
+            cur = s.get(f"{API}/admin/port-income-rules").json()["rules"]
+            assert cur["level_self_tiers"] == custom, cur.get("level_self_tiers")
+            r = s.put(f"{API}/admin/port-income-rules", json={"sponsor_pct": cur["sponsor_pct"]})
+            assert r.status_code == 200, r.text
+            assert r.json()["rules"]["level_self_tiers"] == custom
+            stored = db.settings.find_one({"_id": "global"})["port_income_rules"]
+            assert stored["level_self_tiers"] == custom
+            assert s.get(f"{API}/admin/port-income-rules").json()["rules"]["level_self_tiers"] == custom
+        finally:
+            if had:
+                db.settings.update_one({"_id": "global"}, {"$set": {"port_income_rules": raw_rules}})
+            else:
+                db.settings.update_one({"_id": "global"}, {"$unset": {"port_income_rules": ""}})
+            for k, v in before.items():
+                db.port_purchases.update_one({"_id": k}, {"$set": {"daily_pct": v}})
